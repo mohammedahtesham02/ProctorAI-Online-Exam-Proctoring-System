@@ -29,9 +29,17 @@ const questionSchema = new mongoose.Schema(
       },
     },
     correctAnswer: {
-      type: String, // stores the correct option text or short answer
-      required: true,
+    type: String,
+    required: true,
+    validate: {
+    validator: function (val) {
+      if (this.questionType !== 'short-answer') return true;
+      const parts = val.split('|').map((s) => s.trim()).filter(Boolean);
+      return parts.length > 0 && parts.every((p) => p.split(/\s+/).length <= 2);
     },
+    message: 'Short-answer accepted answers must be 1-2 words each, separated by |',
+  },
+},
     marks: {
       type: Number,
       default: 1,

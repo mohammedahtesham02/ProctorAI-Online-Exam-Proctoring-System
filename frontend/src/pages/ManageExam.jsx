@@ -41,12 +41,34 @@ export default function ManageExam() {
   const handleAddQuestion = async (e) => {
     e.preventDefault();
     setError('');
+    const answerText = qForm.correctAnswer.trim();
+    if (qForm.questionType === 'short-answer') {
+    const alts = answerText.split('|').map((s) => s.trim()).filter(Boolean);
+    if (alts.length === 0 || alts.some((a) => a.split(/\s+/).length > 2)) {
+    setError('Short answers must be 1-2 words. Separate alternatives with |');
+    return;
+  }
+}
+if (qForm.questionType === 'mcq') {
+  const opts = qForm.options.map((o) => o.trim().toLowerCase()).filter(Boolean);
+  if (opts.length < 2 || !opts.includes(answerText.toLowerCase())) {
+    setError('Enter at least 2 options, and the correct answer must match one of them.');
+    return;
+  }
+}
     try {
       const payload = {
         exam: id,
         questionText: qForm.questionText,
         questionType: qForm.questionType,
-        correctAnswer: qForm.correctAnswer,
+        correctAnswer: answerText,
+        marks: Number(qForm.marks),
+        options:
+        qForm.questionType === 'short-answer'
+        ? []
+        : qForm.questionType === 'true-false'
+        ? ['True', 'False']
+        : qForm.options.filter((o) => o.trim() !== ''),
         marks: Number(qForm.marks),
         options: qForm.questionType === 'short-answer' ? [] : qForm.options.filter((o) => o.trim() !== ''),
       };
@@ -163,12 +185,16 @@ export default function ManageExam() {
 
             {qForm.questionType !== 'true-false' && (
               <div className="form-group">
-                <label>Correct answer {qForm.questionType === 'mcq' && '(must match one option exactly)'}</label>
+                <label>
+                  {qForm.questionType === 'mcq'
+                  ? 'Correct answer (must match one option exactly)'
+                  : 'Accepted answer(s): 1-2 words each, separate alternatives with |'}
+                </label>
                 <input
                   required
                   value={qForm.correctAnswer}
                   onChange={(e) => setQForm({ ...qForm, correctAnswer: e.target.value })}
-                  placeholder="Exact correct answer"
+                 placeholder={qForm.questionType === 'mcq' ? 'Exact correct answer' : 'e.g. RAM | memory'}
                 />
               </div>
             )}
@@ -199,7 +225,11 @@ export default function ManageExam() {
                     </li>
                   ))}
                 </ul>
-              )}
+                {q.questionType === 'short-answer' && (
+                <p style={{ color: 'var(--success)', fontSize: '0.88rem', margin: 0 }}>
+                Accepted: {q.correctAnswer}
+                </p>
+                )}
             </div>
           ))}
         </div>

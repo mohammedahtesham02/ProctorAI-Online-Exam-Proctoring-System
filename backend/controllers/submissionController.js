@@ -62,6 +62,41 @@ exports.saveAnswer = async (req, res) => {
   }
 };
 
+const MAX_WORDS = 2;
+
+const normalize = (s) =>
+  (s || '').toString().trim().toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+
+const levenshtein = (a, b) => {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+      );
+  return dp[a.length][b.length];
+};
+
+const isAnswerCorrect = (question, answerGiven) => {
+  // MCQ and true/false keep the original exact comparison, unchanged
+  if (question.questionType !== 'short-answer') {
+    const key = (question.correctAnswer || '').trim().toLowerCase();
+    const given = (answerGiven || '').trim().toLowerCase();
+    return key !== '' && key === given;
+  }
+  // Short answer: accepted list separated by |
+  const given = normalize(answerGiven);
+  if (!given) return false;
+  const keys = (question.correctAnswer || '').split('|').map(normalize).filter(Boolean);
+  if (keys.length === 0) return false; // no answer key means no marks, never free marks
+  return keys.some((k) => k === given || (k.length >= 6 && levenshtein(k, given) <= 1));
+};
+
 // Shared scoring logic used by both manual and auto submit
 const scoreSubmission = async (submission) => {
   const questions = await Question.find({ _id: { $in: submission.answers.map((a) => a.question) } });
@@ -70,8 +105,8 @@ const scoreSubmission = async (submission) => {
   submission.answers = submission.answers.map((ans) => {
     const question = questions.find((q) => q._id.toString() === ans.question.toString());
     if (!question) return ans;
-
-    const isCorrect = question.correctAnswer.trim().toLowerCase() === (ans.answerGiven || '').trim().toLowerCase();
+    
+    const isCorrect = isAnswerCorrect(question, ans.answerGiven);
     const marksAwarded = isCorrect ? question.marks : 0;
     score += marksAwarded;
 

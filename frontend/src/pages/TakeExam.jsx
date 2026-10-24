@@ -305,12 +305,16 @@ useEffect(() => {
       <p style={{ color: 'var(--text)', fontSize: '1rem', marginBottom: 14 }}>{q.questionText}</p>
 
       {q.questionType === 'short-answer' ? (
-        <textarea
-          rows={3}
-          value={answers[q._id] || ''}
-          onChange={(e) => handleAnswerChange(q._id, e.target.value)}
-          placeholder="Type your answer..."
-        />
+      <input
+      type="text"
+      autoComplete="off"
+      value={answers[q._id] || ''}
+      onChange={(e) => {
+      const v = e.target.value;
+      if (v.trim().split(/\s+/).filter(Boolean).length <= 2) handleAnswerChange(q._id, v);
+      }}
+      placeholder="One or two words"
+      />
       ) : q.questionType === 'true-false' ? (
         ['True', 'False'].map((opt) => (
           <label
