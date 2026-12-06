@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
 
+
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -71,7 +72,7 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-
+      
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>

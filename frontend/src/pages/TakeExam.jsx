@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import * as faceapi from 'face-api.js';
+import { YOLO } from '@ultralytics/yolo';
 
 export default function TakeExam() {
   const { id } = useParams();
@@ -25,6 +26,9 @@ export default function TakeExam() {
   const violationCountRef = useRef(0);
   const submissionIdRef = useRef(null);
   const submittedRef = useRef(false);
+  const streamRef = useRef(null);
+  const yoloModelRef = useRef(null);
+  const phoneCooldownRef = useRef(0);
 
   // Load exam, questions, and create/resume submission
   useEffect(() => {
@@ -50,17 +54,18 @@ export default function TakeExam() {
       const { data } = await api.post('/submissions/start', { examId: id });
       setSubmission(data.submission);
       submissionIdRef.current = data.submission._id;
-      setStarted(true);
 
       // request webcam
       if (exam?.proctoringSettings?.webcamRequired && navigator.mediaDevices) {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-          if (videoRef.current) videoRef.current.srcObject = stream;
+          streamRef.current = stream;
         } catch {
           showToast('Webcam access denied — this will be flagged.');
         }
       }
+
+      setStarted(true);
 
       // request fullscreen
       if (exam?.proctoringSettings?.fullscreenRequired && document.documentElement.requestFullscreen) {
@@ -142,6 +147,90 @@ export default function TakeExam() {
       document.removeEventListener('copy', handleCopy);
     };
   }, [started, logViolation]);
+
+// Attach the existing webcam stream after the exam UI has rendered.
+useEffect(() => {
+  if (!started || !videoRef.current || !streamRef.current) return;
+
+  videoRef.current.srcObject = streamRef.current;
+  videoRef.current.play().catch(() => {});
+}, [started]);
+
+// YOLO mobile-phone detection. Reuses the same webcam stream as face detection.
+useEffect(() => {
+  if (!started || submitted || !exam?.proctoringSettings?.webcamRequired) return;
+
+  let cancelled = false;
+  let timer;
+  let consecutivePhoneDetections = 0;
+
+  const runDetection = async () => {
+    if (cancelled || submittedRef.current) return;
+
+    const video = videoRef.current;
+    if (!video || video.readyState !== 4) {
+      timer = setTimeout(runDetection, 1500);
+      return;
+    }
+
+    try {
+      if (!yoloModelRef.current) {
+        yoloModelRef.current = await YOLO.load('/models/yolo26n.onnx');
+      }
+
+      if (cancelled || submittedRef.current) return;
+
+      const results = await yoloModelRef.current.predict(video);
+      if (cancelled || submittedRef.current) return;
+
+      const phoneDetected = (results.boxes || []).some((box) =>
+        String(box.name).toLowerCase() === 'cell phone' && box.conf >= 0.5
+      );
+
+      if (phoneDetected) {
+        consecutivePhoneDetections += 1;
+
+        const now = Date.now();
+        if (consecutivePhoneDetections >= 3 && now - phoneCooldownRef.current >= 30000) {
+          phoneCooldownRef.current = now;
+          consecutivePhoneDetections = 0;
+          logViolation('mobile-phone-detected', 'medium');
+        }
+      } else {
+        consecutivePhoneDetections = 0;
+      }
+    } catch (err) {
+      console.error('YOLO detection error:', err);
+    }
+
+    if (!cancelled && !submittedRef.current) {
+      timer = setTimeout(runDetection, 1500);
+    }
+  };
+
+  runDetection();
+
+  return () => {
+    cancelled = true;
+    clearTimeout(timer);
+  };
+}, [started, submitted, exam, logViolation]);
+
+// Stop the webcam as soon as the exam is submitted.
+useEffect(() => {
+  if (submitted) {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  }
+}, [submitted]);
+
+// Also stop the webcam if the user leaves the exam page.
+useEffect(() => {
+  return () => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  };
+}, []);
 
 // Face detection
 useEffect(() => {
