@@ -29,6 +29,8 @@ const violationLogSchema = new mongoose.Schema(
         'window-blur',
         'noise-detected',
         'device-disconnected',
+        'mobile-phone-detected',
+        'book-detected',
       ],
       required: true,
     },
