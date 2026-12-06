@@ -208,30 +208,59 @@ if (qForm.questionType === 'mcq') {
         <div className="empty-state">No questions yet. Add your first question above.</div>
       ) : (
         <div>
-          {questions.map((q, i) => (
-            <div className="question-item" key={q._id}>
-              <div className="question-item-header">
-                <span>Q{i + 1} · {q.questionType} · {q.marks} mark(s)</span>
-                <button className="btn btn-danger btn-sm" onClick={() => handleDeleteQuestion(q._id)}>
-                  Delete
-                </button>
-              </div>
-              <p style={{ color: 'var(--text)', marginBottom: 8 }}>{q.questionText}</p>
-              {q.options?.length > 0 && (
-                <ul style={{ margin: 0, paddingLeft: 20, color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-                  {q.options.map((opt, oi) => (
-                    <li key={oi} style={{ color: opt === q.correctAnswer ? 'var(--success)' : undefined }}>
-                      {opt}
-                    </li>
-                  ))}
-                </ul>
-                {q.questionType === 'short-answer' && (
-                <p style={{ color: 'var(--success)', fontSize: '0.88rem', margin: 0 }}>
-                Accepted: {q.correctAnswer}
-                </p>
-                )}
-            </div>
-          ))}
+       {questions.map((q, i) => (
+  <div className="question-item" key={q._id}>
+    <div className="question-item-header">
+      <span>
+        Q{i + 1} · {q.questionType} · {q.marks} mark(s)
+      </span>
+
+      <button
+        className="btn btn-danger btn-sm"
+        onClick={() => handleDeleteQuestion(q._id)}
+      >
+        Delete
+      </button>
+    </div>
+
+    <p style={{ color: 'var(--text)', marginBottom: 8 }}>
+      {q.questionText}
+    </p>
+
+    {q.options?.length > 0 && (
+      <ul
+        style={{
+          paddingLeft: 20,
+          color: 'var(--text-muted)',
+          fontSize: '0.88rem',
+        }}
+      >
+        {q.options.map((opt, oi) => (
+          <li
+            key={oi}
+            style={{
+              color: opt === q.correctAnswer ? 'var(--success)' : undefined,
+            }}
+          >
+            {opt}
+          </li>
+        ))}
+      </ul>
+    )}
+
+    {q.questionType === 'short-answer' && (
+      <p
+        style={{
+          color: 'var(--success)',
+          fontSize: '0.88rem',
+          margin: 0,
+        }}
+      >
+        Accepted: {q.correctAnswer}
+      </p>
+    )}
+  </div>
+))}
         </div>
       )}
     </div>
