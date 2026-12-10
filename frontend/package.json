@@ -1,24 +1,23 @@
 {
-  "name": "exam-proctoring-backend",
+  "name": "exam-proctoring-frontend",
   "version": "1.0.0",
-  "description": "Backend API for AI-Based Online Exam Proctoring System",
-  "main": "server.js",
+  "private": true,
+  "type": "module",
   "scripts": {
-    "start": "node server.js",
-    "dev": "nodemon server.js",
-    "create-admin": "node scripts/createAdmin.js",
-    "fix-student-ids": "node scripts/fixBlankStudentIds.js"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "bcryptjs": "^2.4.3",
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.5",
-    "express": "^4.19.2",
-    "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.5.0",
-    "nodemailer": "^9.0.5"
+    "@ultralytics/yolo": "^0.0.64",
+    "axios": "^1.7.2",
+    "face-api.js": "^0.22.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^7.18.2"
   },
   "devDependencies": {
-    "nodemon": "^3.1.4"
+    "@vitejs/plugin-react": "^6.1.1",
+    "vite": "^8.2.2"
   }
 }
