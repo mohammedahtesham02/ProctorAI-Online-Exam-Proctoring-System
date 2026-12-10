@@ -34,7 +34,7 @@ export default function Register() {
     <div className="container-narrow">
       <div className="auth-card">
         <h2>Create account</h2>
-        <p>Register as a student, teacher, or admin.</p>
+        <p>Register as a student or teacher.</p>
 
         {error && <div className="error-banner">{error}</div>}
 
@@ -74,7 +74,6 @@ export default function Register() {
             <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
               <option value="student">Student</option>
               <option value="teacher">Teacher</option>
-              <option value="admin">Admin</option>
             </select>
           </div>
 

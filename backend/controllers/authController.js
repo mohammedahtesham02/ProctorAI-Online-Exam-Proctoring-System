@@ -7,18 +7,49 @@ const generateToken = (id) => {
   });
 };
 
+// Roles that may be chosen through PUBLIC registration. 'admin' is never
+// allowed here - the first Admin is provisioned with `npm run create-admin`.
+const PUBLIC_ROLES = ['student', 'teacher'];
+
 // @route  POST /api/auth/register
 // @access Public
 exports.register = async (req, res) => {
   try {
-    const { name, email, password, role, studentId, department } = req.body;
+    const { name, password, role, department } = req.body;
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+
+    if (!name || !email || !password) {
+      return res.status(400).json({ success: false, message: 'Name, email and password are required' });
+    }
+
+    // Enforce role on the server - hiding the option in the UI is not a control.
+    const requestedRole = role === undefined || role === '' ? 'student' : role;
+    if (requestedRole === 'admin') {
+      return res.status(403).json({ success: false, message: 'Admin accounts cannot be created through registration' });
+    }
+    if (typeof requestedRole !== 'string' || !PUBLIC_ROLES.includes(requestedRole)) {
+      return res.status(400).json({ success: false, message: 'Invalid role' });
+    }
 
     const existingUser = await User.findOne({ email });
     if (existingUser) {
       return res.status(400).json({ success: false, message: 'Email already registered' });
     }
 
-    const user = await User.create({ name, email, password, role, studentId, department });
+    // studentId only applies to students; blank values are omitted entirely.
+    const studentId =
+      requestedRole === 'student' && typeof req.body.studentId === 'string' && req.body.studentId.trim()
+        ? req.body.studentId.trim()
+        : undefined;
+
+    const user = await User.create({
+      name,
+      email,
+      password,
+      role: requestedRole,
+      studentId,
+      department,
+    });
     const token = generateToken(user._id);
 
     res.status(201).json({
@@ -27,7 +58,16 @@ exports.register = async (req, res) => {
       user: { id: user._id, name: user.name, email: user.email, role: user.role },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    if (error.code === 11000) {
+      const field = Object.keys(error.keyPattern || {})[0];
+      const message = field === 'studentId' ? 'Student ID already registered' : 'Email already registered';
+      return res.status(400).json({ success: false, message });
+    }
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+    console.error('Register error:', error.message);
+    res.status(500).json({ success: false, message: 'Registration failed' });
   }
 };
 
@@ -35,7 +75,8 @@ exports.register = async (req, res) => {
 // @access Public
 exports.login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const password = req.body.password;
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
 
     if (!email || !password) {
       return res.status(400).json({ success: false, message: 'Email and password required' });

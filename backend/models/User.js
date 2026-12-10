@@ -31,6 +31,7 @@ const userSchema = new mongoose.Schema(
     // Only relevant for students
     studentId: {
       type: String,
+      trim: true,
       unique: true,
       sparse: true, // allows null for non-students, still unique when present
     },
@@ -49,6 +50,18 @@ const userSchema = new mongoose.Schema(
   },
   { timestamps: true } // adds createdAt, updatedAt
 );
+
+// Never store a blank/empty studentId (an empty string is a real value to a
+// unique index and causes E11000 duplicate-key errors). Only students keep one.
+userSchema.pre('validate', function (next) {
+  const id = typeof this.studentId === 'string' ? this.studentId.trim() : this.studentId;
+  if (this.role !== 'student' || !id) {
+    this.studentId = undefined;
+  } else {
+    this.studentId = id;
+  }
+  next();
+});
 
 // Hash password before saving
 userSchema.pre('save', async function (next) {
