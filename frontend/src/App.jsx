@@ -13,6 +13,7 @@ import ManageExam from './pages/ManageExam';
 import ExamResults from './pages/ExamResults';
 import MyExams from './pages/MyExams';
 import TakeExam from './pages/TakeExam';
+import TeacherDashboard from './pages/TeacherDashboard';
 
 
 function AppRoutes() {
@@ -39,6 +40,14 @@ function AppRoutes() {
         <MyExams />
         </ProtectedRoute>
         }
+        />
+        <Route
+          path="/exams"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <TeacherDashboard />
+            </ProtectedRoute>
+          }
         />
         <Route
           path="/exams/create"

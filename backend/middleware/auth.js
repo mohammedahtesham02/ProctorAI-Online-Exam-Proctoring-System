@@ -21,6 +21,10 @@ exports.protect = async (req, res, next) => {
       return res.status(401).json({ success: false, message: 'User no longer exists' });
     }
 
+    if (req.user.isActive === false) {
+      return res.status(401).json({ success: false, message: 'Account is deactivated' });
+    }
+
     next();
   } catch (error) {
     return res.status(401).json({ success: false, message: 'Not authorized, token invalid' });
