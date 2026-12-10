@@ -1,0 +1,63 @@
+
+name: AI README Update
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-readme:
+    name: Generate and submit README
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout latest repository code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Generate README using OpenAI
+        run: node scripts/generate-readme.mjs
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
+      - name: Create documentation pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          RUN_ID: ${{ github.run_id }}
+
+        run: |
+          if git diff --quiet -- README.md; then
+            echo "README has no changes. Nothing to submit."
+            exit 0
+          fi
+
+          BRANCH="docs/ai-readme-update-${RUN_ID}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git switch -c "$BRANCH"
+
+          git add README.md
+
+          git commit -m "docs: update README from latest source code"
+
+          git push origin "$BRANCH"
+
+          gh pr create \
+            --repo "$REPOSITORY" \
+            --base "$BASE_BRANCH" \
+            --head "$BRANCH" \
+            --title "Update README using latest source code" \
+            --body "AI-generated documentation update. Review all feature descriptions, installation instructions, API details and deployment information before merging."
