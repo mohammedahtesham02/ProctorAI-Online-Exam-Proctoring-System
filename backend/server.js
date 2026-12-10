@@ -20,6 +20,8 @@ app.use('/api/submissions', require('./routes/submissionRoutes'));
 app.use('/api/violations', require('./routes/violationRoutes'));
 app.use('/api/reports', require('./routes/reportRoutes'));
 app.use('/api/users', require('./routes/userRoutes'));
+app.use('/api/health', require('./routes/healthRoutes'));
+app.use('/api/admin', require('./routes/adminRoutes'));
 
 app.get('/', (req, res) => {
   res.send('Exam Proctoring System API is running');

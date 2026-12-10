@@ -37,7 +37,13 @@ async function main() {
   const pwError = validatePassword(password);
   if (pwError) return fail(pwError);
 
-  await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/exam_proctoring');
+ const mongoUri = process.env.MONGO_URI;
+
+if (!mongoUri) {
+  return fail('MONGO_URI is missing. Admin creation stopped.');
+}
+
+await mongoose.connect(mongoUri);
 
   const existingAdmin = await User.findOne({ role: 'admin' }).select('_id');
   if (existingAdmin) {
