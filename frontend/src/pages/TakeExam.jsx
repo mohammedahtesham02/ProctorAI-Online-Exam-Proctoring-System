@@ -55,6 +55,20 @@ export default function TakeExam() {
       setSubmission(data.submission);
       submissionIdRef.current = data.submission._id;
 
+      // Resume safely after a refresh: restore saved answers, the violation count
+      // and the remaining time (duration minus time already elapsed since the attempt began).
+      const saved = {};
+      (data.submission.answers || []).forEach((a) => {
+        saved[String(a.question)] = a.answerGiven;
+      });
+      setAnswers(saved);
+      violationCountRef.current = data.submission.violationCount || 0;
+      setViolationCount(data.submission.violationCount || 0);
+      if (exam?.duration) {
+        const elapsed = Math.floor((Date.now() - new Date(data.submission.startTime).getTime()) / 1000);
+        setTimeLeft(Math.max(0, exam.duration * 60 - Math.max(0, elapsed)));
+      }
+
       // request webcam
       if (exam?.proctoringSettings?.webcamRequired && navigator.mediaDevices) {
         try {

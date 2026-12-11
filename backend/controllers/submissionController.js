@@ -1,6 +1,7 @@
 const Submission = require('../models/Submission');
 const Question = require('../models/Question');
 const Exam = require('../models/Exam');
+const { canAccessSubmission, canAccessExam } = require('../utils/access');
 
 // @route  POST /api/submissions/start
 // @access Private (student)
@@ -9,9 +10,35 @@ exports.startExam = async (req, res) => {
   try {
     const { examId } = req.body;
 
+    const exam = await Exam.findById(examId);
+    if (!exam) {
+      return res.status(404).json({ success: false, message: 'Exam not found' });
+    }
+
+    // Eligibility: the student must be on the exam's allowed list.
+    const allowed = (exam.allowedStudents || []).some((id) => id.toString() === req.user._id.toString());
+    if (!allowed) {
+      return res.status(403).json({ success: false, message: 'You are not assigned to this exam' });
+    }
+
     const existing = await Submission.findOne({ exam: examId, student: req.user._id });
     if (existing) {
+      if (existing.status !== 'in-progress') {
+        return res.status(400).json({ success: false, message: 'Exam already submitted' });
+      }
       return res.status(200).json({ success: true, submission: existing, message: 'Resuming existing attempt' });
+    }
+
+    // Schedule: new attempts may only begin while the exam is open.
+    const now = new Date();
+    if (!['scheduled', 'ongoing'].includes(exam.status)) {
+      return res.status(403).json({ success: false, message: 'This exam is not open' });
+    }
+    if (now < exam.startTime) {
+      return res.status(403).json({ success: false, message: 'This exam has not started yet' });
+    }
+    if (now > exam.endTime) {
+      return res.status(403).json({ success: false, message: 'This exam has ended' });
     }
 
     const submission = await Submission.create({
@@ -159,6 +186,9 @@ exports.autoSubmitExam = async (submissionId) => {
 // @access Private (teacher, admin) - view all submissions for an exam
 exports.getSubmissionsByExam = async (req, res) => {
   try {
+    if (!(await canAccessExam(req.user, req.params.examId))) {
+      return res.status(403).json({ success: false, message: 'Not authorized to view this exam\'s submissions' });
+    }
     const submissions = await Submission.find({ exam: req.params.examId }).populate(
       'student',
       'name email studentId'
@@ -179,6 +209,9 @@ exports.getSubmissionById = async (req, res) => {
 
     if (!submission) {
       return res.status(404).json({ success: false, message: 'Submission not found' });
+    }
+    if (!(await canAccessSubmission(req.user, submission))) {
+      return res.status(403).json({ success: false, message: 'Not authorized to view this submission' });
     }
 
     res.status(200).json({ success: true, submission });

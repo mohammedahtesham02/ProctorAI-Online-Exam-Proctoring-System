@@ -38,9 +38,16 @@ exports.getExams = async (req, res) => {
 // @access Private
 exports.getExamById = async (req, res) => {
   try {
-    const exam = await Exam.findById(req.params.id).populate('questions');
+    const isStudent = req.user.role === 'student';
+    const exam = await Exam.findById(req.params.id).populate({
+      path: 'questions',
+      select: isStudent ? '-correctAnswer' : '', // never send the answer key to students
+    });
     if (!exam) {
       return res.status(404).json({ success: false, message: 'Exam not found' });
+    }
+    if (isStudent && !(exam.allowedStudents || []).some((id) => id.toString() === req.user._id.toString())) {
+      return res.status(403).json({ success: false, message: 'You are not assigned to this exam' });
     }
     res.status(200).json({ success: true, exam });
   } catch (error) {
