@@ -25,7 +25,7 @@ const SEVERITY_BY_TYPE = {
 // @access Private (student - called by frontend proctoring code in real time)
 exports.logViolation = async (req, res) => {
   try {
-    const { submissionId, violationType, screenshotUrl, notes } = req.body;
+    const { submissionId, violationType, notes } = req.body; // screenshotUrl is set only by the server
 
     if (!SEVERITY_BY_TYPE[violationType]) {
       return res.status(400).json({ success: false, message: 'Unknown violation type' });
@@ -50,7 +50,6 @@ exports.logViolation = async (req, res) => {
       submission: submissionId,
       violationType,
       severity: SEVERITY_BY_TYPE[violationType],
-      screenshotUrl,
       notes,
     });
 

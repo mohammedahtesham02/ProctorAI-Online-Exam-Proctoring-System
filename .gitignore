@@ -19,3 +19,19 @@ Thumbs.db
 
 # Vercel
 .vercel/
+
+# Python virtual environment
+yolo-env/
+**/yolo-env/
+
+# Node dependencies
+node_modules/
+**/node_modules/
+
+# Environment variables
+.env
+**/.env
+
+# Python cache
+__pycache__/
+*.pyc
