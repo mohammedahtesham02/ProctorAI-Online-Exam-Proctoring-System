@@ -47,6 +47,16 @@ const violationLogSchema = new mongoose.Schema(
       type: String, // optional captured frame at time of violation
       default: '',
     },
+    // Set by the server: 'captured' when a screenshot was stored, 'failed' when the browser
+    // reported that it could not capture/upload one (screenshotNote says why).
+    screenshotStatus: {
+      type: String,
+      enum: ['captured', 'failed'],
+    },
+    screenshotNote: {
+      type: String,
+      default: '',
+    },
     notes: {
       type: String,
       default: '',

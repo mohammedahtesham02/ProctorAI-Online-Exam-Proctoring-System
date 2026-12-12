@@ -10,7 +10,8 @@ const app = express();
 
 // Middleware
 app.use(cors());
-app.use(express.json());
+// 1 MB: violation screenshots are uploaded as compressed JPEG data URLs (max ~400 KB)
+app.use(express.json({ limit: '1mb' }));
 
 // Routes
 app.use('/api/auth', require('./routes/authRoutes'));

@@ -2,6 +2,64 @@ import { useEffect, useState, Fragment } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../api/axios';
 
+const FAILURE_TEXT = {
+  'capture-timeout': 'capturing took too long',
+  'capture-error': 'the browser could not capture the page',
+  'image-too-large': 'the image was too large',
+  'upload-failed': 'upload failed (network or server)',
+  'upload-rejected': 'the server rejected the image',
+};
+
+// Shows the screenshot button, or WHY there is no screenshot.
+function EvidenceStatus({ violation }) {
+  const [url, setUrl] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const muted = { marginLeft: 10, color: 'var(--text-muted)' };
+
+  if (violation.screenshotStatus === 'failed') {
+    return <span style={muted}>Screenshot unavailable: {FAILURE_TEXT[violation.screenshotNote] || 'capture failed'}</span>;
+  }
+  if (violation.screenshotStatus !== 'captured') {
+    return <span style={muted}>No screenshot recorded</span>;
+  }
+
+  const open = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      // The URL is built from the violation id; a stored URL is never fetched.
+      const res = await api.get(`/violations/${violation._id}/screenshot`, { responseType: 'blob' });
+      setUrl(URL.createObjectURL(res.data));
+    } catch {
+      setErr('Not available (it may have expired).');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const close = () => {
+    if (url) URL.revokeObjectURL(url);
+    setUrl(null);
+  };
+
+  return (
+    <>
+      <button className="btn btn-ghost btn-sm" style={{ marginLeft: 10 }} onClick={open} disabled={busy}>
+        {busy ? 'Loading…' : 'Screenshot'}
+      </button>
+      {err && <span style={{ marginLeft: 8, color: 'var(--danger)' }}>{err}</span>}
+      {url && (
+        <div
+          onClick={close}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, cursor: 'zoom-out' }}
+        >
+          <img src={url} alt={`Evidence: ${violation.violationType}`} style={{ maxWidth: '100%', maxHeight: '100%', borderRadius: 8 }} />
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function ExamResults() {
   const { id } = useParams();
   const [exam, setExam] = useState(null);
@@ -49,10 +107,15 @@ export default function ExamResults() {
     setGenLoading(submissionId);
     try {
       const { data } = await api.post(`/reports/generate/${submissionId}`);
-      await api.post(`/reports/${data.report._id}/email`, {});
+      // The server answers within ~45 s at most; do not leave the button waiting forever.
+      await api.post(`/reports/${data.report._id}/email`, {}, { timeout: 60000 });
       alert('Report generated and emailed.');
     } catch (err) {
-      alert(err.response?.data?.message || 'Report generation failed. Check SMTP config in backend .env.');
+      alert(
+        err.code === 'ECONNABORTED'
+          ? 'The email request timed out. Please try again.'
+          : err.response?.data?.message || 'Report generation or email failed.'
+      );
     } finally {
       setGenLoading(null);
     }
@@ -144,6 +207,7 @@ export default function ExamResults() {
                           {violations.map((v) => (
                             <div key={v._id} style={{ padding: '4px 0', color: 'var(--text-muted)' }}>
                               {new Date(v.timestamp).toLocaleTimeString()} — {v.violationType} ({v.severity})
+                              <EvidenceStatus violation={v} />
                             </div>
                           ))}
                         </div>

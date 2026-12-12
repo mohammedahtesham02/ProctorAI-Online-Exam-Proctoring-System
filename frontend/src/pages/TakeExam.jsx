@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import * as faceapi from 'face-api.js';
 import { YOLO } from '@ultralytics/yolo';
+import { captureEvidence } from '../utils/captureEvidence';
 
 export default function TakeExam() {
   const { id } = useParams();
@@ -98,6 +99,9 @@ export default function TakeExam() {
   const logViolation = useCallback(
     async (violationType, severity = 'medium') => {
       if (!submissionIdRef.current || submittedRef.current) return;
+      // Start capturing the exam interface (including the webcam box) right now, in parallel
+      // with logging; it never blocks or fails the violation itself.
+      const evidencePromise = captureEvidence(videoRef.current);
       try {
         const { data } = await api.post('/violations', {
           examId: id,
@@ -105,6 +109,23 @@ export default function TakeExam() {
           violationType,
           severity,
         });
+        const violationId = data.violation?._id;
+        if (violationId) {
+          // Upload the screenshot; if capture or upload fails, tell the server why so the
+          // teacher sees "screenshot unavailable (reason)" instead of silently missing evidence.
+          const reportFailure = (reason) =>
+            api.post(`/violations/${violationId}/screenshot-failed`, { reason }).catch(() => {});
+          evidencePromise.then(async ({ image, reason }) => {
+            if (!image) return reportFailure(reason || 'capture-error');
+            try {
+              await api.post(`/violations/${violationId}/screenshot`, { image });
+            } catch (err) {
+              const status = err.response?.status;
+              console.warn('Screenshot upload failed:', status || err.message);
+              reportFailure(status && status < 500 && status !== 429 ? 'upload-rejected' : 'upload-failed');
+            }
+          });
+        }
         violationCountRef.current = data.violationCount;
         showToast(`Violation detected: ${violationType.replace(/-/g, ' ')} (${data.violationCount})`);
         setViolationCount(data.violationCount);
