@@ -59,8 +59,8 @@ const removeStudent = (id) => {
         subject: form.subject,
         description: form.description,
         duration: Number(form.duration),
-        startTime: form.startTime,
-        endTime: form.endTime,
+        startTime: new Date(form.startTime).toISOString(),
+        endTime: new Date(form.endTime).toISOString(),
         allowedStudents: selectedStudents.map((s) => s._id),
         status: 'scheduled',
         proctoringSettings: {
