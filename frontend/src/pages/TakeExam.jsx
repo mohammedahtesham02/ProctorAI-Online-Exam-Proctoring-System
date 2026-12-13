@@ -80,42 +80,7 @@ export default function TakeExam() {
         }
       }
 
-      setStarted(true);
-
-      // request fullscreen
-      if (exam?.proctoringSettings?.fullscreenRequired && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => {});
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not start exam.');
-    }
-  };
-
-  const showToast = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 3500);
-  };
-
-  const logViolation = useCallback(
-    async (violationType, severity = 'medium') => {
-      if (!submissionIdRef.current || submittedRef.current) return;
-      // Start capturing the exam interface (including the webcam box) right now, in parallel
-      // with logging; it never blocks or fails the violation itself.
-      const evidencePromise = captureEvidence(videoRef.current);
-      try {
-        const { data } = await api.post('/violations', {
-          examId: id,
-          submissionId: submissionIdRef.current,
-          violationType,
-          severity,
-        });
-        const violationId = data.violation?._id;
-        if (violationId) {
-          // Upload the screenshot; if capture or upload fails, tell the server why so the
-          // teacher sees "screenshot unavailable (reason)" instead of silently missing evidence.
-          const reportFailure = (reason) =>
-            api.post(`/violations/${violationId}/screenshot-failed`, { reason }).catch(() => {});
-          evidencePromise.then(async ({ image, reason }) => {
+      async ({ image, reason }) => {
             if (!image) return reportFailure(reason || 'capture-error');
             try {
               await api.post(`/violations/${violationId}/screenshot`, { image });
@@ -231,7 +196,42 @@ useEffect(() => {
           consecutivePhoneDetections = 0;
           logViolation('mobile-phone-detected', 'medium');
         }
-      } else {
+      } else {setStarted(true);
+
+      // request fullscreen
+      if (exam?.proctoringSettings?.fullscreenRequired && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not start exam.');
+    }
+  };
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3500);
+  };
+
+  const logViolation = useCallback(
+    async (violationType, severity = 'medium') => {
+      if (!submissionIdRef.current || submittedRef.current) return;
+      // Start capturing the exam interface (including the webcam box) right now, in parallel
+      // with logging; it never blocks or fails the violation itself.
+      const evidencePromise = captureEvidence(videoRef.current);
+      try {
+        const { data } = await api.post('/violations', {
+          examId: id,
+          submissionId: submissionIdRef.current,
+          violationType,
+          severity,
+        });
+        const violationId = data.violation?._id;
+        if (violationId) {
+          // Upload the screenshot; if capture or upload fails, tell the server why so the
+          // teacher sees "screenshot unavailable (reason)" instead of silently missing evidence.
+          const reportFailure = (reason) =>
+            api.post(`/violations/${violationId}/screenshot-failed`, { reason }).catch(() => {});
+          evidencePromise.then(
         consecutivePhoneDetections = 0;
       }
     } catch (err) {
@@ -267,27 +267,48 @@ useEffect(() => {
   };
 }, []);
 
+
 // Face detection
+const lastFaceViolationRef = useRef({
+  noFace: 0,
+  multipleFaces: 0,
+});
+
 useEffect(() => {
   if (!started || submitted) return;
+
+  const COOLDOWN = 15000;
+
   const interval = setInterval(async () => {
     if (!videoRef.current || videoRef.current.readyState !== 4) return;
+
     try {
       const detections = await faceapi.detectAllFaces(
         videoRef.current,
         new faceapi.TinyFaceDetectorOptions()
       );
+
+      const now = Date.now();
+
       if (detections.length === 0) {
-        logViolation('no-face-detected', 'high');
+        if (now - lastFaceViolationRef.current.noFace >= COOLDOWN) {
+          lastFaceViolationRef.current.noFace = now;
+          logViolation('no-face-detected', 'high');
+        }
       } else if (detections.length > 1) {
-        logViolation('multiple-faces-detected', 'high');
+        if (now - lastFaceViolationRef.current.multipleFaces >= COOLDOWN) {
+          lastFaceViolationRef.current.multipleFaces = now;
+          logViolation('multiple-faces-detected', 'high');
+        }
       }
     } catch (e) {
-      // ignore detection errors, don't block the exam
+      // Ignore detection errors
     }
   }, 5000);
+
   return () => clearInterval(interval);
 }, [started, submitted, logViolation]);
+
 
 
 
