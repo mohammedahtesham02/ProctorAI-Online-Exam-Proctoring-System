@@ -49,69 +49,128 @@ export default function TakeExam() {
     load();
   }, [id]);
 
-  const beginExam = async () => {
-    try {
-      await faceapi.nets.tinyFaceDetector.loadFromUri('/models');
-      const { data } = await api.post('/submissions/start', { examId: id });
-      setSubmission(data.submission);
-      submissionIdRef.current = data.submission._id;
+ 
+const showToast = (msg) => {
+  setToast(msg);
+  setTimeout(() => setToast(''), 3500);
+};
 
-      // Resume safely after a refresh: restore saved answers, the violation count
-      // and the remaining time (duration minus time already elapsed since the attempt began).
-      const saved = {};
-      (data.submission.answers || []).forEach((a) => {
-        saved[String(a.question)] = a.answerGiven;
-      });
-      setAnswers(saved);
-      violationCountRef.current = data.submission.violationCount || 0;
-      setViolationCount(data.submission.violationCount || 0);
-      if (exam?.duration) {
-        const elapsed = Math.floor((Date.now() - new Date(data.submission.startTime).getTime()) / 1000);
-        setTimeLeft(Math.max(0, exam.duration * 60 - Math.max(0, elapsed)));
-      }
+const beginExam = async () => {
+  try {
+    await faceapi.nets.tinyFaceDetector.loadFromUri('/models');
 
-      // request webcam
-      if (exam?.proctoringSettings?.webcamRequired && navigator.mediaDevices) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-          streamRef.current = stream;
-        } catch {
-          showToast('Webcam access denied — this will be flagged.');
-        }
-      }
+    const { data } = await api.post('/submissions/start', { examId: id });
 
-      async ({ image, reason }) => {
-            if (!image) return reportFailure(reason || 'capture-error');
-            try {
-              await api.post(`/violations/${violationId}/screenshot`, { image });
-            } catch (err) {
-              const status = err.response?.status;
-              console.warn('Screenshot upload failed:', status || err.message);
-              reportFailure(status && status < 500 && status !== 429 ? 'upload-rejected' : 'upload-failed');
-            }
-          });
-        }
-        violationCountRef.current = data.violationCount;
-        showToast(`Violation detected: ${violationType.replace(/-/g, ' ')} (${data.violationCount})`);
-        setViolationCount(data.violationCount);
+    setSubmission(data.submission);
+    submissionIdRef.current = data.submission._id;
 
-       if (data.autoSubmitted) {
-         submittedRef.current = true;
-         try {
-             const { data: subData } = await api.get(`/submissions/${submissionIdRef.current}`);
-             setResult(subData.submission);
-        } catch {
-    // ignore fetch errors, still mark as submitted
-     }
-     setSubmitted(true);
-     showToast('Violation limit reached — exam auto-submitted.');
-}
+    const saved = {};
+    (data.submission.answers || []).forEach((a) => {
+      saved[String(a.question)] = a.answerGiven;
+    });
+
+    setAnswers(saved);
+    violationCountRef.current = data.submission.violationCount || 0;
+    setViolationCount(data.submission.violationCount || 0);
+
+    if (exam?.duration) {
+      const elapsed = Math.floor(
+        (Date.now() - new Date(data.submission.startTime).getTime()) / 1000
+      );
+      setTimeLeft(Math.max(0, exam.duration * 60 - Math.max(0, elapsed)));
+    }
+
+    if (exam?.proctoringSettings?.webcamRequired && navigator.mediaDevices) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        streamRef.current = stream;
       } catch {
-        // fail silently on logging errors, don't block the student
+        showToast('Webcam access denied — this will be flagged.');
       }
-    },
-    [id]
-  );
+    }
+
+    setStarted(true);
+
+    if (
+      exam?.proctoringSettings?.fullscreenRequired &&
+      document.documentElement.requestFullscreen
+    ) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+  } catch (err) {
+    setError(err.response?.data?.message || 'Could not start exam.');
+  }
+};
+
+const logViolation = useCallback(
+  async (violationType, severity = 'medium') => {
+    if (!submissionIdRef.current || submittedRef.current) return;
+
+    const evidencePromise = captureEvidence(videoRef.current);
+
+    try {
+      const { data } = await api.post('/violations', {
+        examId: id,
+        submissionId: submissionIdRef.current,
+        violationType,
+        severity,
+      });
+
+      const violationId = data.violation?._id;
+
+      if (violationId) {
+        const reportFailure = (reason) =>
+          api
+            .post(`/violations/${violationId}/screenshot-failed`, { reason })
+            .catch(() => {});
+
+        evidencePromise.then(async ({ image, reason }) => {
+          if (!image) {
+            return reportFailure(reason || 'capture-error');
+          }
+
+          try {
+            await api.post(`/violations/${violationId}/screenshot`, { image });
+          } catch (err) {
+            const status = err.response?.status;
+            console.warn('Screenshot upload failed:', status || err.message);
+
+            reportFailure(
+              status && status < 500 && status !== 429
+                ? 'upload-rejected'
+                : 'upload-failed'
+            );
+          }
+        });
+      }
+
+      violationCountRef.current = data.violationCount;
+      showToast(
+        `Violation detected: ${violationType.replace(/-/g, ' ')} (${data.violationCount})`
+      );
+      setViolationCount(data.violationCount);
+
+      if (data.autoSubmitted) {
+        submittedRef.current = true;
+
+        try {
+          const { data: subData } = await api.get(
+            `/submissions/${submissionIdRef.current}`
+          );
+          setResult(subData.submission);
+        } catch {
+          // Ignore fetch errors.
+        }
+
+        setSubmitted(true);
+        showToast('Violation limit reached — exam auto-submitted.');
+      }
+    } catch (err) {
+      console.error('Violation logging failed:', err);
+    }
+  },
+  [id]
+);
 
   // Tab-switch / window-blur detection
   useEffect(() => {
@@ -156,6 +215,7 @@ useEffect(() => {
   videoRef.current.play().catch(() => {});
 }, [started]);
 
+
 // YOLO mobile-phone detection. Reuses the same webcam stream as face detection.
 useEffect(() => {
   if (!started || submitted || !exam?.proctoringSettings?.webcamRequired) return;
@@ -168,6 +228,7 @@ useEffect(() => {
     if (cancelled || submittedRef.current) return;
 
     const video = videoRef.current;
+
     if (!video || video.readyState !== 4) {
       timer = setTimeout(runDetection, 1500);
       return;
@@ -181,57 +242,29 @@ useEffect(() => {
       if (cancelled || submittedRef.current) return;
 
       const results = await yoloModelRef.current.predict(video);
+
       if (cancelled || submittedRef.current) return;
 
-      const phoneDetected = (results.boxes || []).some((box) =>
-        String(box.name).toLowerCase() === 'cell phone' && box.conf >= 0.5
+      const phoneDetected = (results.boxes || []).some(
+        (box) =>
+          String(box.name).toLowerCase() === 'cell phone' &&
+          box.conf >= 0.5
       );
 
       if (phoneDetected) {
-        consecutivePhoneDetections += 1;
+        consecutivePhoneDetections++;
 
         const now = Date.now();
-        if (consecutivePhoneDetections >= 3 && now - phoneCooldownRef.current >= 30000) {
+
+        if (
+          consecutivePhoneDetections >= 3 &&
+          now - phoneCooldownRef.current >= 30000
+        ) {
           phoneCooldownRef.current = now;
           consecutivePhoneDetections = 0;
           logViolation('mobile-phone-detected', 'medium');
         }
-      } else {setStarted(true);
-
-      // request fullscreen
-      if (exam?.proctoringSettings?.fullscreenRequired && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => {});
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not start exam.');
-    }
-  };
-
-  const showToast = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 3500);
-  };
-
-  const logViolation = useCallback(
-    async (violationType, severity = 'medium') => {
-      if (!submissionIdRef.current || submittedRef.current) return;
-      // Start capturing the exam interface (including the webcam box) right now, in parallel
-      // with logging; it never blocks or fails the violation itself.
-      const evidencePromise = captureEvidence(videoRef.current);
-      try {
-        const { data } = await api.post('/violations', {
-          examId: id,
-          submissionId: submissionIdRef.current,
-          violationType,
-          severity,
-        });
-        const violationId = data.violation?._id;
-        if (violationId) {
-          // Upload the screenshot; if capture or upload fails, tell the server why so the
-          // teacher sees "screenshot unavailable (reason)" instead of silently missing evidence.
-          const reportFailure = (reason) =>
-            api.post(`/violations/${violationId}/screenshot-failed`, { reason }).catch(() => {});
-          evidencePromise.then(
+      } else {
         consecutivePhoneDetections = 0;
       }
     } catch (err) {
@@ -250,22 +283,6 @@ useEffect(() => {
     clearTimeout(timer);
   };
 }, [started, submitted, exam, logViolation]);
-
-// Stop the webcam as soon as the exam is submitted.
-useEffect(() => {
-  if (submitted) {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-  }
-}, [submitted]);
-
-// Also stop the webcam if the user leaves the exam page.
-useEffect(() => {
-  return () => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-  };
-}, []);
 
 
 // Face detection
