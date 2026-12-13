@@ -27,7 +27,7 @@ export default function Home() {
         <div className="card">
           <h3 style={{ fontSize: '1rem' }}>Live Proctoring</h3>
           <p style={{ fontSize: '0.9rem', opacity: 0.8 }}>
-            Tab-switch, fullscreen, and webcam-based face detection monitored in real time.
+            Tab-switch, fullscreen exit, and webcam-based face and phone detection monitored in real time.
           </p>
         </div>
         <div className="card">
